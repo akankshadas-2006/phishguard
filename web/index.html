@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhishGuard</title>
+<style>
+:root{--ink:#14213d;--paper:#f3f5f8;--card:#fff;--line:#d5dbe5;--mute:#5b6577;--ok:#1b7f5c;--warn:#b7791f;--bad:#c0392b}
+@media (prefers-color-scheme:dark){:root{--ink:#e8ecf4;--paper:#0f1522;--card:#171f30;--line:#2a3550;--mute:#9aa6bd;--ok:#3ecf9b;--warn:#e3a94a;--bad:#ff6b5b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:40px 20px 80px}
+h1{font:600 2rem/1.2 ui-serif,Georgia,serif;margin:0 0 6px}
+p.lead{color:var(--mute);margin:0 0 28px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:20px}
+textarea{width:100%;min-height:130px;border:1px solid var(--line);border-radius:6px;padding:10px;background:transparent;color:inherit;font:13px/1.4 ui-monospace,monospace;resize:vertical}
+button{background:var(--ink);color:var(--paper);border:0;border-radius:6px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5}button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.verdict{font:600 1.6rem ui-serif,Georgia,serif}
+.meter{position:relative;height:14px;border-radius:7px;margin:14px 0 26px;background:linear-gradient(90deg,var(--ok) 0 30%,var(--warn) 30% 60%,var(--bad) 60%)}
+.meter i{position:absolute;top:-5px;width:4px;height:24px;background:var(--ink);border-radius:2px;transform:translateX(-2px)}
+.meter b{position:absolute;top:20px;font-size:12px;color:var(--mute);font-weight:400;transform:translateX(-50%)}
+ul{list-style:none;padding:0;margin:0}li{padding:10px 0;border-top:1px solid var(--line)}li:first-child{border-top:0}
+.w{font-weight:700;color:var(--bad);margin-right:8px}.d{color:var(--mute);display:block;font-size:14px}
+code{font:13px ui-monospace,monospace;word-break:break-all}h2{font-size:1.05rem;margin:0 0 10px}.err{color:var(--bad)}
+</style></head><body><main>
+<h1>PhishGuard</h1>
+<p class="lead">Upload a suspicious email (.eml) or paste it with its headers. Nothing is opened, clicked or stored.</p>
+<div class="card">
+  <input type="file" id="file" accept=".eml,message/rfc822" aria-label="Email file">
+  <p class="d" style="margin:10px 0">or paste the raw email:</p>
+  <textarea id="text" placeholder="From: ...&#10;Subject: ...&#10;&#10;Body"></textarea>
+  <div class="row"><button id="btn">Analyze email</button><span id="msg" class="err" role="alert"></span></div>
+</div>
+<div id="out" hidden>
+  <div class="card">
+    <div class="verdict" id="verdict"></div><div class="d" id="sub"></div>
+    <div class="meter"><i id="pin"></i><b style="left:30%">30</b><b style="left:60%">60</b></div>
+    <div class="d" id="ml"></div>
+  </div>
+  <div class="card"><h2>Why this verdict</h2><ul id="reasons"></ul></div>
+  <div class="card"><h2>Indicators found</h2><ul id="iocs"></ul>
+    <div class="row"><button class="ghost" id="dl">Download report (JSON)</button></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);let last=null;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+const colors={"Phishing":"var(--bad)","Suspicious":"var(--warn)","Likely safe":"var(--ok)"};
+$('btn').onclick=async()=>{
+  const fd=new FormData(),f=$('file').files[0];
+  if(f)fd.append('file',f);else fd.append('text',$('text').value);
+  $('btn').disabled=true;$('msg').textContent='';
+  try{
+    const r=await fetch('/api/analyze',{method:'POST',body:fd});
+    if(!r.ok)throw new Error((await r.json()).detail||'Analysis failed');
+    render(last=await r.json());
+  }catch(e){$('msg').textContent=e.message}
+  $('btn').disabled=false;
+};
+function render(d){
+  $('out').hidden=false;
+  const v=$('verdict');v.textContent=`${d.verdict} (${d.score}/100)`;v.style.color=colors[d.verdict];
+  $('sub').textContent=`${d.summary.from} | ${d.summary.subject}`;
+  $('pin').style.left=Math.min(d.score,100)+'%';
+  $('ml').textContent=d.model_loaded?`Rules scored ${d.rule_score}. Model estimates ${Math.round(d.ml_probability*100)}% phishing (text alone: ${Math.round(d.text_probability*100)}%).`
+    :`Rules scored ${d.rule_score}. No trained model found, so this verdict uses rules only. Run ml/train.py to add ML.`;
+  const R=$('reasons');R.replaceChildren();
+  if(!d.reasons.length)R.append(el('li','d','No warning signs found. That does not guarantee the email is safe.'));
+  d.reasons.forEach(h=>{const li=el('li');li.append(el('span','w','+'+h.weight),el('strong','',h.name),el('span','d',h.detail));R.append(li)});
+  const I=$('iocs');I.replaceChildren();
+  const add=(k,vals)=>{if(!vals.length)return;const li=el('li');li.append(el('strong','',k));vals.forEach(x=>{const c=el('code','',x);c.style.display='block';li.append(c)});I.append(li)};
+  add('Sender domain',d.iocs.sender_domain?[d.iocs.sender_domain]:[]);add('Links',d.iocs.urls);
+  add('Attachments (SHA-256)',d.iocs.attachments.map(a=>`${a.name||'unnamed'}  ${a.sha256}`));
+  if(!I.children.length)I.append(el('li','d','None'));
+}
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(last,null,2)],{type:'application/json'}));a.download='phishguard-report.json';a.click()};
+</script></main></body></html>
