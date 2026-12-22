@@ -2,7 +2,7 @@ fastapi
 uvicorn
 python-multipart
 beautifulsoup4
-scikit-learn
-numpy
-joblib
+scikit-learn==1.9.1
+numpy==2.5.3
+joblib==1.6.0
 httpx
